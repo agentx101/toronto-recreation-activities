@@ -63,6 +63,13 @@ let addressSuggestionTimer = null;
 let renderedSessions = new Map();
 let skateHighlights = [];
 let skateLendingEvents = [];
+const RENTAL_RINKS = [
+  { name: "Hangar Skate at YZD", address: "34 Hanover Rd, Toronto, ON", detail: "Free skating. $5 skate rentals and sharpening; free rentals for children 12 and under.", schedule: "Dec 19, 2026 to Feb 15, 2027", url: "https://www.yzd.ca/visit-yzd", registrationUrl: "https://www.eventbrite.ca/e/hangar-skate-tickets-2003784321847", registrationLabel: "Reserve a spot", featured: true },
+  { name: "Skate by the Lake at Harbourfront Centre", address: "235 Queens Quay W, Toronto, ON", detail: "Free public skating with on-site skate rentals. Saturday rentals are free while supplies last.", schedule: "Winter season", url: "https://harbourfrontcentre.com/program/skate/" },
+  { name: "The Bentway", address: "250 Fort York Blvd, Toronto, ON", detail: "Public skating with skate and helmet rentals. Billy Bishop free rental Thursdays run Jan 7 to Feb 25, 5 to 8 PM.", schedule: "Dec 12, 2026 to Feb 28, 2027", url: "https://thebentway.ca/event/winter-skating/" },
+  { name: "Evergreen Brick Works", address: "550 Bayview Ave, Toronto, ON", detail: "Outdoor public skating with on-site skate and helmet rentals.", schedule: "Winter season", url: "https://www.evergreen.ca/evergreen-brick-works/explore/recreation/skating/?form=YEA26" },
+  { name: "Nathan Phillips Square", address: "100 Queen St W, Toronto, ON", detail: "Free City drop-in skating with seasonal skate rentals available on site.", schedule: "Winter season", url: "https://www.toronto.ca/explore-enjoy/parks-recreation/program-activities/ice-snow-activities/public-leisure-skating/" },
+];
 const selectedActivityCategories = new Set();
 const selectedActivityGroups = new Set();
 const selectedActivitySubsets = new Set();
@@ -679,25 +686,41 @@ function programStartValue(program) {
 function buildSkateHighlights() {
   const today = torontoDateString();
   skateHighlights = skateLendingEvents.filter((event) => event.date >= today);
-  skateHighlightsTitleEl.textContent = "Skate Lending Library";
-  skateHighlightsCopyEl.textContent = skateHighlights.length
-    ? `${skateHighlights.length} upcoming stops with free skates, helmets and skate aids`
-    : "View the City’s Skate Lending Library schedule";
-  skateHighlightsBtn.hidden = skateHighlights.length === 0;
+  skateHighlightsTitleEl.textContent = "Skate rentals in Toronto";
+  skateHighlightsCopyEl.textContent = `Featured: Hangar Skate at YZD · ${skateHighlights.length} free City lending stops`;
+  skateHighlightsBtn.hidden = false;
 }
 
 function openSkateHighlights() {
-  const list = skateHighlights.map((event, index) => `<button class="skate-highlight-item" type="button" data-skate-highlight-index="${index}"><strong>${esc(event.venue)}</strong><span>${esc(event.date)} | ${esc(event.time)}</span><small>${esc(event.address)}</small></button>`).join("");
-  skateHighlightsContentEl.innerHTML = `<p class="eyebrow">City of Toronto skating</p><h2 id="skateHighlightsModalTitle">Skate Lending Library stops</h2><section class="skate-list-section"><h3>Free skates, helmets and skate aids</h3><p>These are the City’s scheduled Skate Lending Library stops. Equipment is first-come, first-served and no reservation is required. Select a stop for directions and the official event details.</p>${list}</section>`;
+  const rentalList = RENTAL_RINKS.map((rink, index) => `<button class="skate-highlight-item ${rink.featured ? "is-featured" : ""}" type="button" data-rental-rink-index="${index}"><strong>${esc(rink.name)}</strong><span>${esc(rink.schedule)}</span><small>${esc(rink.detail)}</small></button>`).join("");
+  const lendingList = skateHighlights.length
+    ? skateHighlights.map((event, index) => `<button class="skate-highlight-item" type="button" data-skate-highlight-index="${index}"><strong>${esc(event.venue)}</strong><span>${esc(event.date)} | ${esc(event.time)}</span><small>${esc(event.address)}</small></button>`).join("")
+    : "<p>Upcoming City lending dates are not published yet. Check the City page for updates.</p>";
+  skateHighlightsContentEl.innerHTML = `<p class="eyebrow">Toronto winter guide</p><h2 id="skateHighlightsModalTitle">Public rinks with skate rentals</h2><section class="skate-list-section"><h3>On-site rentals</h3><p>Verified public skating locations that offer skate rentals. Select a location for directions and its official details.</p>${rentalList}</section><section class="skate-list-section"><h3>City Skate Lending Library</h3><p>Free skates, helmets and skate aids at scheduled City stops. Equipment is first-come, first-served and no reservation is required.</p>${lendingList}</section>`;
   skateHighlightsModalEl.hidden = false;
   track("skate_highlights_opened");
+}
+
+function openRentalRink(index) {
+  const rink = RENTAL_RINKS[Number(index)];
+  if (!rink) return;
+  skateHighlightsModalEl.hidden = true;
+  const primaryAction = rink.registrationUrl
+    ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(rink.registrationUrl)}">${esc(rink.registrationLabel || "Register")}</a>`
+    : `<a class="navigate-button" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(addressEl.value.trim())}&destination=${encodeURIComponent(rink.address)}">Navigate</a>`;
+  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">Public skating and rentals</p><h2 id="sessionDetailsTitle">${esc(rink.name)}</h2><p class="details-meta"><strong>${esc(rink.schedule)}</strong></p><p class="details-meta">${esc(rink.address)}</p><p class="details-meta">${esc(rink.detail)}</p><div class="detail-actions">${primaryAction}<a class="facility-link" target="_blank" rel="noopener" href="${esc(rink.url)}">Official details &#8599;</a></div>`;
+  sessionDetailsModalEl.hidden = false;
+  track("rental_rink_details_opened", { rink: rink.name });
 }
 
 function openSkateHighlight(index) {
   const event = skateHighlights[Number(index)];
   if (!event) return;
   skateHighlightsModalEl.hidden = true;
-  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">Skate Lending Library</p><h2 id="sessionDetailsTitle">${esc(event.venue)}</h2><p class="details-meta"><strong>${esc(event.date)} | ${esc(event.time)}</strong></p><p class="details-meta">${esc(event.address)}</p><p class="details-meta"><strong>Free equipment:</strong> ice skates, helmets and skate aids. First-come, first-served; no reservation required.</p><div class="detail-actions"><a class="navigate-button" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(addressEl.value.trim())}&destination=${encodeURIComponent(event.address)}">Navigate</a><a class="facility-link" target="_blank" rel="noopener" href="${esc(event.url)}">City event page &#8599;</a></div>`;
+  const primaryAction = event.registrationUrl
+    ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(event.registrationUrl)}">${esc(event.registrationLabel || "Register")}</a>`
+    : `<a class="navigate-button" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(addressEl.value.trim())}&destination=${encodeURIComponent(event.address)}">Navigate</a>`;
+  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">Skate Lending Library</p><h2 id="sessionDetailsTitle">${esc(event.venue)}</h2><p class="details-meta"><strong>${esc(event.date)} | ${esc(event.time)}</strong></p><p class="details-meta">${esc(event.address)}</p><p class="details-meta"><strong>Free equipment:</strong> ice skates, helmets and skate aids. First-come, first-served; no reservation required.</p><div class="detail-actions">${primaryAction}<a class="facility-link" target="_blank" rel="noopener" href="${esc(event.url)}">City event page &#8599;</a></div>`;
   sessionDetailsModalEl.hidden = false;
   track("skate_lending_details_opened", { venue: event.venue, date: event.date });
 }
@@ -994,6 +1017,8 @@ skateHighlightsCloseBtn.addEventListener("click", () => { skateHighlightsModalEl
 skateHighlightsContentEl.addEventListener("click", (event) => {
   const item = event.target.closest("[data-skate-highlight-index]");
   if (item) openSkateHighlight(item.dataset.skateHighlightIndex);
+  const rink = event.target.closest("[data-rental-rink-index]");
+  if (rink) openRentalRink(rink.dataset.rentalRinkIndex);
 });
 programDateEl.addEventListener("change", updateTimeAvailability);
 for (const timeSelect of [startHourEl, startMinuteEl, startPeriodEl, endHourEl, endMinuteEl, endPeriodEl]) {
