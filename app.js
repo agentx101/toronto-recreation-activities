@@ -8,6 +8,18 @@ const programScopeEls = document.querySelectorAll('input[name="programScope"]');
 const activityPickerBtn = document.getElementById("activityPickerBtn");
 const activityPickerLabel = document.getElementById("activityPickerLabel");
 const activityPickerPanel = document.getElementById("activityPickerPanel");
+const activityPickerModalEl = document.getElementById("activityPickerModal");
+const activityPickerCloseBtn = document.getElementById("activityPickerClose");
+const activityPickerSearchEl = document.getElementById("activityPickerSearch");
+const sessionDetailsModalEl = document.getElementById("sessionDetailsModal");
+const sessionDetailsContentEl = document.getElementById("sessionDetailsContent");
+const sessionDetailsCloseBtn = document.getElementById("sessionDetailsClose");
+const skateHighlightsBtn = document.getElementById("skateHighlightsBtn");
+const skateHighlightsTitleEl = document.getElementById("skateHighlightsTitle");
+const skateHighlightsCopyEl = document.getElementById("skateHighlightsCopy");
+const skateHighlightsModalEl = document.getElementById("skateHighlightsModal");
+const skateHighlightsContentEl = document.getElementById("skateHighlightsContent");
+const skateHighlightsCloseBtn = document.getElementById("skateHighlightsClose");
 const programDateEl = document.getElementById("programDate");
 const programDateFieldEl = document.getElementById("programDateField");
 const weekdayFieldEl = document.getElementById("weekdayField");
@@ -48,6 +60,8 @@ let userMarker = null;
 let radiusCircle = null;
 let selectedAddress = null;
 let addressSuggestionTimer = null;
+let renderedSessions = new Map();
+let skateHighlights = [];
 const selectedActivityCategories = new Set();
 const selectedActivityGroups = new Set();
 const selectedActivitySubsets = new Set();
@@ -451,6 +465,7 @@ function renderActivityPicker() {
   activityPickerPanel.innerHTML = ACTIVITY_CATEGORIES.filter(({ name }) => catalog.get(name)?.size).map(({ name, icon }) => {
     const checked = selectedActivityCategories.has(name);
     const groups = Array.from(catalog.get(name) || []).sort(([a], [b]) => a.localeCompare(b));
+    const categorySearch = `${name} ${groups.flatMap(([group, subsets]) => [group, ...subsets]).join(" ")}`.toLowerCase();
     const groupControls = checked
       ? `<div class="category-subsets">${groups.map(([group, subsets]) => {
           const groupKey = activityGroupKey(name, group);
@@ -462,12 +477,37 @@ function renderActivityPicker() {
                 return `<label class="subset-check"><input type="checkbox" data-subset-category="${esc(name)}" data-subset-group="${esc(group)}" data-subset="${esc(subset)}" ${selectedActivitySubsets.has(key) ? "checked" : ""} />${esc(subset)}</label>`;
               }).join("")}</div>`
             : "";
-          return `<div class="group-option"><label class="group-check"><input type="checkbox" data-group-category="${esc(name)}" data-group="${esc(group)}" ${groupChecked ? "checked" : ""} />${esc(group)}</label>${activityControls}</div>`;
+          return `<div class="group-option" data-search="${esc(`${group} ${activities.join(" ")}`.toLowerCase())}"><label class="group-check"><input type="checkbox" data-group-category="${esc(name)}" data-group="${esc(group)}" ${groupChecked ? "checked" : ""} />${esc(group)}</label>${activityControls}</div>`;
         }).join("")}</div>`
       : "";
-    return `<div class="category-option"><label class="category-check"><input type="checkbox" data-category="${esc(name)}" ${checked ? "checked" : ""} /><span class="category-icon" aria-hidden="true">${icon}</span>${esc(name)}</label>${groupControls}</div>`;
+    return `<div class="category-option" data-search="${esc(categorySearch)}"><label class="category-check"><input type="checkbox" data-category="${esc(name)}" ${checked ? "checked" : ""} /><span class="category-icon" aria-hidden="true">${icon}</span>${esc(name)}</label>${groupControls}</div>`;
   }).join("");
   updateActivityPickerLabel();
+  filterActivityPicker();
+}
+
+function filterActivityPicker() {
+  const query = activityPickerSearchEl.value.trim().toLowerCase();
+  for (const categoryEl of activityPickerPanel.querySelectorAll(".category-option")) {
+    const categoryMatch = !query || categoryEl.dataset.search.includes(query);
+    categoryEl.hidden = !categoryMatch;
+    for (const groupEl of categoryEl.querySelectorAll(".group-option")) {
+      groupEl.hidden = Boolean(query) && !groupEl.dataset.search.includes(query);
+    }
+  }
+}
+
+function openActivityPicker() {
+  activityPickerSearchEl.value = "";
+  renderActivityPicker();
+  activityPickerModalEl.hidden = false;
+  activityPickerBtn.setAttribute("aria-expanded", "true");
+  requestAnimationFrame(() => activityPickerSearchEl.focus());
+}
+
+function closeActivityPicker() {
+  activityPickerModalEl.hidden = true;
+  activityPickerBtn.setAttribute("aria-expanded", "false");
 }
 
 function isKidFriendlyProgram(p) {
@@ -602,8 +642,84 @@ function filterPrograms(programs, opts) {
   });
 }
 
+function sessionIdFor(facility, program, index) {
+  return `${facility.id || facility.name}|${program.activity}|${program.date || program.startDate}|${program.time}|${index}`;
+}
+
+function sessionDateLabel(program) {
+  return program.date || program.dateLabel || "Scheduled dates";
+}
+
+function openSessionDetails(sessionId) {
+  const entry = renderedSessions.get(sessionId);
+  if (!entry) return;
+  const { facility, program } = entry;
+  const siblings = [...renderedSessions.entries()]
+    .filter(([id, item]) => id !== sessionId && item.facility === facility)
+    .sort(([, a], [, b]) => programStartValue(a.program).localeCompare(programStartValue(b.program)));
+  const registerAction = program.source === "registered" && program.registrationUrl
+    ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">View and register</a>`
+    : "";
+  const rentalNote = /skate rentals/i.test(String(facility.amenities || ""))
+    ? `<p class="details-meta"><strong>Skate rentals:</strong> Available at this location according to the City.</p>`
+    : "";
+  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">${esc(activityCategoryOf(program))}</p><h2 id="sessionDetailsTitle">${esc(program.activity || "Activity")}</h2><p class="details-meta"><strong>${esc(facility.name)}</strong></p><p class="details-meta">${esc(facility.address)}</p><p class="details-meta">${esc(sessionDateLabel(program))} | ${esc(program.time || "Time TBA")}</p>${program.age ? `<p class="details-meta">Ages: ${esc(program.age)}</p>` : ""}${program.facilityArea ? `<p class="details-meta">${esc(program.facilityArea)}</p>` : ""}${rentalNote}<div class="detail-actions">${registerAction}<a class="navigate-button" target="_blank" rel="noopener" href="${esc(directionsUrl(facility))}">Navigate</a><a class="facility-link" target="_blank" rel="noopener" href="${esc(facility.website)}">Facility page &#8599;</a></div>${siblings.length ? `<section class="other-sessions"><h3>Other matching sessions here</h3>${siblings.map(([id, item]) => `<button class="other-session-button" type="button" data-session-id="${esc(id)}"><strong>${esc(item.program.activity)}</strong><span>${esc(sessionDateLabel(item.program))} | ${esc(item.program.time || "Time TBA")}</span></button>`).join("")}</section>` : ""}`;
+  sessionDetailsModalEl.hidden = false;
+  track("session_details_opened", { ...filterSnapshot(), activity: program.activity, facility: facility.name });
+}
+
+function closeSessionDetails() { sessionDetailsModalEl.hidden = true; }
+
+function programStartValue(program) {
+  const range = parseProgramRange(program.time);
+  return `${program.date || program.startDate || "9999-12-31"}|${String(range?.start ?? 24 * 60).padStart(4, "0")}`;
+}
+
+function buildSkateHighlights() {
+  const today = torontoDateString();
+  const rentals = [];
+  const events = [];
+  for (const facility of data?.facilities || []) {
+    const skatingPrograms = (facility.programs || []).filter((program) =>
+      scopeOf(program) === "dropin" && /skate|skating/i.test(`${program.activity} ${program.activityType}`) && program.date >= today
+    );
+    const nextProgram = skatingPrograms.sort((a, b) => programStartValue(a).localeCompare(programStartValue(b)))[0];
+    if (/skate rentals/i.test(String(facility.amenities || "")) && nextProgram) {
+      rentals.push({ kind: "Rental", facility, program: nextProgram, note: "Skate rentals listed by the City" });
+    }
+    for (const program of skatingPrograms) {
+      if (/leisure skate|public skate|family skate/i.test(program.activity || "")) {
+        events.push({ kind: "Free skating", facility, program, note: "Free City drop-in skating" });
+      }
+    }
+  }
+  skateHighlights = [...rentals, ...events.sort((a, b) => programStartValue(a.program).localeCompare(programStartValue(b.program))).slice(0, 8)];
+  skateHighlightsTitleEl.textContent = rentals.length ? "Skate rentals and free skating" : "Upcoming free skating";
+  skateHighlightsCopyEl.textContent = `${rentals.length ? `${rentals.length} rental location${rentals.length === 1 ? "" : "s"} and ` : ""}${Math.min(events.length, 8)} upcoming City sessions`;
+  skateHighlightsBtn.hidden = skateHighlights.length === 0;
+}
+
+function openSkateHighlights() {
+  const rentals = skateHighlights.filter((item) => item.kind === "Rental");
+  const events = skateHighlights.filter((item) => item.kind === "Free skating");
+  const list = (items) => items.map((item, index) => `<button class="skate-highlight-item" type="button" data-skate-highlight-index="${skateHighlights.indexOf(item)}"><strong>${esc(item.facility.name)}</strong><span>${esc(item.program.activity)} | ${esc(sessionDateLabel(item.program))} | ${esc(item.program.time)}</span><small>${esc(item.note)}</small></button>`).join("");
+  skateHighlightsContentEl.innerHTML = `<p class="eyebrow">City of Toronto skating</p><h2 id="skateHighlightsModalTitle">Skate rentals and free sessions</h2><section class="skate-list-section"><h3>Skate rentals</h3><p>Rental availability is listed by the City. The City also operates a free <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/program-activities/ice-snow-activities/public-leisure-skating/skate-lending-library/" target="_blank" rel="noopener">Skate Lending Library</a> at select rinks, with skates, helmets and skating aids available first-come, first-served.</p>${rentals.length ? list(rentals) : `<p>No upcoming rental location is in the current schedule.</p>`}</section><section class="skate-list-section"><h3>Upcoming free skating</h3><p>All City indoor and outdoor drop-in skating programs are free. Select a session for location, time and directions.</p>${events.length ? list(events) : `<p>No upcoming free sessions are in the current schedule.</p>`}</section>`;
+  skateHighlightsModalEl.hidden = false;
+  track("skate_highlights_opened");
+}
+
+function openSkateHighlight(index) {
+  const item = skateHighlights[Number(index)];
+  if (!item) return;
+  const sessionId = `skate-highlight-${index}`;
+  renderedSessions.set(sessionId, { facility: item.facility, program: item.program });
+  skateHighlightsModalEl.hidden = true;
+  openSessionDetails(sessionId);
+}
+
 function render(facilities) {
   markersLayer.clearLayers();
+  renderedSessions = new Map();
   if (!facilities.length) {
     resultsEl.innerHTML = registeredSeasonMode
       ? `<div class="results-empty"><p class="eyebrow">${esc(NEXT_REGISTERED_SEASON.name)}</p><h2>Next-season activities are not published yet.</h2><p>The City has announced registration dates, but its ${esc(NEXT_REGISTERED_SEASON.name.toLowerCase())} activity listings will be available to browse from ${esc(NEXT_REGISTERED_SEASON.browseFrom)}. Current-season programs are hidden while next-season registration is announced.</p></div>`
@@ -633,11 +749,7 @@ function render(facilities) {
     }
   }
 
-  const programStart = ({ program }) => {
-    const range = parseProgramRange(program.time);
-    const date = program.date || program.startDate || "9999-12-31";
-    return `${date}|${String(range?.start ?? 24 * 60).padStart(4, "0")}`;
-  };
+  const programStart = ({ program }) => programStartValue(program);
   const groups = Array.from(activityGroups, ([activity, sessions]) => ({
     activity,
     sessions: sessions.sort((a, b) => programStart(a).localeCompare(programStart(b))),
@@ -646,7 +758,9 @@ function render(facilities) {
   resultsEl.innerHTML = groups
     .map(({ activity, sessions }) => {
       const rows = sessions
-        .map(({ facility, program }) => {
+        .map(({ facility, program }, index) => {
+          const sessionId = sessionIdFor(facility, program, index);
+          renderedSessions.set(sessionId, { facility, program });
           const date = program.date || program.dateLabel || "Scheduled dates";
           const location = `${facility.name} (${facility.distanceKm.toFixed(1)} km)`;
           const registeredDetails = program.source === "registered"
@@ -655,7 +769,7 @@ function render(facilities) {
           const registerAction = program.source === "registered" && program.registrationUrl
             ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">View and register</a>`
             : "";
-          return `<article class="session-row"><span class="session-time">${esc(program.time || "Time TBA")}</span><span class="session-place"><strong>${esc(
+          return `<article class="session-row" role="button" tabindex="0" data-session-id="${esc(sessionId)}"><span class="session-time">${esc(program.time || "Time TBA")}</span><span class="session-place"><strong>${esc(
             location
           )}</strong><small>${esc(facility.address)} | ${esc(date)}</small>${registeredDetails}</span><span class="session-actions">${registerAction}<a class="facility-link" target="_blank" rel="noopener" href="${esc(
             facility.website
@@ -774,6 +888,7 @@ async function loadData() {
     throw new Error("Program data is invalid. Refresh the page and try again.");
   }
   refreshDropdowns();
+  buildSkateHighlights();
   updateRegistrationBanner();
   updateRegisteredFilterControls();
   const swimCount = data?.stats?.swimFacilitiesWithPrograms ?? data?.stats?.locationsWithPrograms;
@@ -812,10 +927,11 @@ programScopeEls.forEach((scope) => scope.addEventListener("change", () => {
   track("scope_changed", filterSnapshot());
 }));
 activityPickerBtn.addEventListener("click", () => {
-  const open = activityPickerPanel.hidden;
-  activityPickerPanel.hidden = !open;
-  activityPickerBtn.setAttribute("aria-expanded", String(open));
+  if (activityPickerModalEl.hidden) openActivityPicker();
+  else closeActivityPicker();
 });
+activityPickerCloseBtn.addEventListener("click", closeActivityPicker);
+activityPickerSearchEl.addEventListener("input", filterActivityPicker);
 activityPickerPanel.addEventListener("change", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLInputElement)) return;
@@ -853,10 +969,39 @@ activityPickerPanel.addEventListener("change", (event) => {
   track("activity_filter_changed", filterSnapshot());
 });
 document.addEventListener("click", (event) => {
-  if (!event.target.closest(".activity-picker")) {
-    activityPickerPanel.hidden = true;
-    activityPickerBtn.setAttribute("aria-expanded", "false");
-  }
+  if (event.target === activityPickerModalEl) closeActivityPicker();
+  if (event.target === sessionDetailsModalEl) closeSessionDetails();
+  if (event.target === skateHighlightsModalEl) skateHighlightsModalEl.hidden = true;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  closeActivityPicker();
+  closeSessionDetails();
+  skateHighlightsModalEl.hidden = true;
+});
+resultsEl.addEventListener("click", (event) => {
+  if (event.target.closest("a")) return;
+  const row = event.target.closest(".session-row");
+  if (row) openSessionDetails(row.dataset.sessionId);
+});
+resultsEl.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  if (event.target.closest("a")) return;
+  const row = event.target.closest(".session-row");
+  if (!row) return;
+  event.preventDefault();
+  openSessionDetails(row.dataset.sessionId);
+});
+sessionDetailsCloseBtn.addEventListener("click", closeSessionDetails);
+sessionDetailsContentEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-session-id]");
+  if (button) openSessionDetails(button.dataset.sessionId);
+});
+skateHighlightsBtn.addEventListener("click", openSkateHighlights);
+skateHighlightsCloseBtn.addEventListener("click", () => { skateHighlightsModalEl.hidden = true; });
+skateHighlightsContentEl.addEventListener("click", (event) => {
+  const item = event.target.closest("[data-skate-highlight-index]");
+  if (item) openSkateHighlight(item.dataset.skateHighlightIndex);
 });
 programDateEl.addEventListener("change", updateTimeAvailability);
 for (const timeSelect of [startHourEl, startMinuteEl, startPeriodEl, endHourEl, endMinuteEl, endPeriodEl]) {
