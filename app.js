@@ -62,6 +62,7 @@ let selectedAddress = null;
 let addressSuggestionTimer = null;
 let renderedSessions = new Map();
 let skateHighlights = [];
+let skateLendingEvents = [];
 const selectedActivityCategories = new Set();
 const selectedActivityGroups = new Set();
 const selectedActivitySubsets = new Set();
@@ -677,44 +678,28 @@ function programStartValue(program) {
 
 function buildSkateHighlights() {
   const today = torontoDateString();
-  const rentals = [];
-  const events = [];
-  for (const facility of data?.facilities || []) {
-    const skatingPrograms = (facility.programs || []).filter((program) =>
-      scopeOf(program) === "dropin" && /skate|skating/i.test(`${program.activity} ${program.activityType}`) && program.date >= today
-    );
-    const nextProgram = skatingPrograms.sort((a, b) => programStartValue(a).localeCompare(programStartValue(b)))[0];
-    if (/skate rentals/i.test(String(facility.amenities || "")) && nextProgram) {
-      rentals.push({ kind: "Rental", facility, program: nextProgram, note: "Skate rentals listed by the City" });
-    }
-    for (const program of skatingPrograms) {
-      if (/leisure skate|public skate|family skate/i.test(program.activity || "")) {
-        events.push({ kind: "Free skating", facility, program, note: "Free City drop-in skating" });
-      }
-    }
-  }
-  skateHighlights = [...rentals, ...events.sort((a, b) => programStartValue(a.program).localeCompare(programStartValue(b.program))).slice(0, 8)];
-  skateHighlightsTitleEl.textContent = rentals.length ? "Skate rentals and free skating" : "Upcoming free skating";
-  skateHighlightsCopyEl.textContent = `${rentals.length ? `${rentals.length} rental location${rentals.length === 1 ? "" : "s"} and ` : ""}${Math.min(events.length, 8)} upcoming City sessions`;
+  skateHighlights = skateLendingEvents.filter((event) => event.date >= today);
+  skateHighlightsTitleEl.textContent = "Skate Lending Library";
+  skateHighlightsCopyEl.textContent = skateHighlights.length
+    ? `${skateHighlights.length} upcoming stops with free skates, helmets and skate aids`
+    : "View the City’s Skate Lending Library schedule";
   skateHighlightsBtn.hidden = skateHighlights.length === 0;
 }
 
 function openSkateHighlights() {
-  const rentals = skateHighlights.filter((item) => item.kind === "Rental");
-  const events = skateHighlights.filter((item) => item.kind === "Free skating");
-  const list = (items) => items.map((item, index) => `<button class="skate-highlight-item" type="button" data-skate-highlight-index="${skateHighlights.indexOf(item)}"><strong>${esc(item.facility.name)}</strong><span>${esc(item.program.activity)} | ${esc(sessionDateLabel(item.program))} | ${esc(item.program.time)}</span><small>${esc(item.note)}</small></button>`).join("");
-  skateHighlightsContentEl.innerHTML = `<p class="eyebrow">City of Toronto skating</p><h2 id="skateHighlightsModalTitle">Skate rentals and free sessions</h2><section class="skate-list-section"><h3>Skate rentals</h3><p>Rental availability is listed by the City. The City also operates a free <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/program-activities/ice-snow-activities/public-leisure-skating/skate-lending-library/" target="_blank" rel="noopener">Skate Lending Library</a> at select rinks, with skates, helmets and skating aids available first-come, first-served.</p>${rentals.length ? list(rentals) : `<p>No upcoming rental location is in the current schedule.</p>`}</section><section class="skate-list-section"><h3>Upcoming free skating</h3><p>All City indoor and outdoor drop-in skating programs are free. Select a session for location, time and directions.</p>${events.length ? list(events) : `<p>No upcoming free sessions are in the current schedule.</p>`}</section>`;
+  const list = skateHighlights.map((event, index) => `<button class="skate-highlight-item" type="button" data-skate-highlight-index="${index}"><strong>${esc(event.venue)}</strong><span>${esc(event.date)} | ${esc(event.time)}</span><small>${esc(event.address)}</small></button>`).join("");
+  skateHighlightsContentEl.innerHTML = `<p class="eyebrow">City of Toronto skating</p><h2 id="skateHighlightsModalTitle">Skate Lending Library stops</h2><section class="skate-list-section"><h3>Free skates, helmets and skate aids</h3><p>These are the City’s scheduled Skate Lending Library stops. Equipment is first-come, first-served and no reservation is required. Select a stop for directions and the official event details.</p>${list}</section>`;
   skateHighlightsModalEl.hidden = false;
   track("skate_highlights_opened");
 }
 
 function openSkateHighlight(index) {
-  const item = skateHighlights[Number(index)];
-  if (!item) return;
-  const sessionId = `skate-highlight-${index}`;
-  renderedSessions.set(sessionId, { facility: item.facility, program: item.program });
+  const event = skateHighlights[Number(index)];
+  if (!event) return;
   skateHighlightsModalEl.hidden = true;
-  openSessionDetails(sessionId);
+  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">Skate Lending Library</p><h2 id="sessionDetailsTitle">${esc(event.venue)}</h2><p class="details-meta"><strong>${esc(event.date)} | ${esc(event.time)}</strong></p><p class="details-meta">${esc(event.address)}</p><p class="details-meta"><strong>Free equipment:</strong> ice skates, helmets and skate aids. First-come, first-served; no reservation required.</p><div class="detail-actions"><a class="navigate-button" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(addressEl.value.trim())}&destination=${encodeURIComponent(event.address)}">Navigate</a><a class="facility-link" target="_blank" rel="noopener" href="${esc(event.url)}">City event page &#8599;</a></div>`;
+  sessionDetailsModalEl.hidden = false;
+  track("skate_lending_details_opened", { venue: event.venue, date: event.date });
 }
 
 function render(facilities) {
@@ -881,9 +866,16 @@ async function runSearch() {
 
 async function loadData() {
   setStatus("Loading local data...");
-  const res = await fetch("./data/swim-young-kids.json?v=20261126-01");
+  const [res, lendingRes] = await Promise.all([
+    fetch("./data/swim-young-kids.json?v=20261126-01"),
+    fetch("./data/skate-lending-events.json?v=20261130-01"),
+  ]);
   if (!res.ok) throw new Error("Missing data/swim-young-kids.json");
   data = await res.json();
+  if (lendingRes.ok) {
+    const lendingData = await lendingRes.json();
+    skateLendingEvents = Array.isArray(lendingData?.events) ? lendingData.events : [];
+  }
   if (!Array.isArray(data?.facilities)) {
     throw new Error("Program data is invalid. Refresh the page and try again.");
   }
