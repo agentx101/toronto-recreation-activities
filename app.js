@@ -156,6 +156,24 @@ function filterSnapshot() {
   return { scope: effectiveScope(), kidOnly: kidOnlyEl.checked, categories: [...selectedActivityCategories], groups: [...selectedActivityGroups], subsets: [...selectedActivitySubsets], registrationDate: selectedRegistrationDate };
 }
 function saveFilters() { localStorage.setItem(FILTERS_KEY, JSON.stringify(filterSnapshot())); }
+function contactPromptState() {
+  try {
+    const saved = localStorage.getItem(CONTACT_PROMPT_KEY);
+    if (saved === "submitted") return { submitted: true, landings: 0 };
+    if (saved === "skipped") return { submitted: false, landings: 6 };
+    const parsed = JSON.parse(saved || "null");
+    if (parsed && typeof parsed === "object") return { submitted: Boolean(parsed.submitted), landings: Math.max(0, Number(parsed.landings) || 0) };
+  } catch { /* Treat malformed local state as a first visit. */ }
+  return { submitted: false, landings: 0 };
+}
+function saveContactPromptState(state) { localStorage.setItem(CONTACT_PROMPT_KEY, JSON.stringify(state)); }
+function scheduleContactPrompt() {
+  const state = contactPromptState();
+  if (state.submitted) return;
+  const landings = Math.min(state.landings + 1, 7);
+  saveContactPromptState({ submitted: false, landings });
+  if (landings === 1 || landings >= 7) setTimeout(openContactModal, 900);
+}
 function restoreFilters() {
   try {
     const saved = JSON.parse(localStorage.getItem(FILTERS_KEY) || "null");
@@ -1073,7 +1091,7 @@ for (const timeSelect of [startHourEl, startMinuteEl, startPeriodEl, endHourEl, 
 
 whatsappUpdatesBtn.addEventListener("click", openContactModal);
 contactModalCloseBtn.addEventListener("click", closeContactModal);
-contactSkipBtn.addEventListener("click", () => { localStorage.setItem(CONTACT_PROMPT_KEY, "skipped"); closeContactModal(); track("contact_prompt_skipped", filterSnapshot()); });
+contactSkipBtn.addEventListener("click", () => { closeContactModal(); track("contact_prompt_skipped", filterSnapshot()); });
 contactFormEl.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(contactFormEl);
@@ -1092,7 +1110,7 @@ contactFormEl.addEventListener("submit", async (event) => {
         // Contact details were saved even if an optional address could not be located.
       }
     }
-    localStorage.setItem(CONTACT_PROMPT_KEY, "submitted");
+    saveContactPromptState({ submitted: true, landings: contactPromptState().landings });
     track("contact_submitted", filterSnapshot());
     contactStatusEl.textContent = "You are all set.";
     setTimeout(closeContactModal, 800);
@@ -1105,7 +1123,7 @@ initializeDateAndTimeControls();
 requestAnimationFrame(() => map.invalidateSize());
 window.addEventListener("resize", () => map.invalidateSize());
 track("page_view");
-if (!localStorage.getItem(CONTACT_PROMPT_KEY)) setTimeout(openContactModal, 900);
+scheduleContactPrompt();
 loadData().catch((e) => {
   searchBtn.disabled = true;
   setStatus(`Error loading program data: ${e.message}`);

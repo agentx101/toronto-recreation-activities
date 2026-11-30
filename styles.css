@@ -1,7 +1,7 @@
 :root { --ink: #132c43; --muted: #607384; --paper: #f4f8fb; --card: #fff; --line: #d9e4ec; --coral: #1464a0; --coral-dark: #0b497b; --mint: #e0eff7; --shadow: 0 12px 35px rgba(18, 57, 83, .1); }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; padding-top: 92px; background: radial-gradient(circle at 90% 0%, #d8ebf8 0, transparent 23rem), var(--paper); color: var(--ink); font-family: "DM Sans", sans-serif; font-size: 16px; }
+html { max-width: 100%; overflow-x: hidden; scroll-behavior: smooth; }
+body { margin: 0; max-width: 100%; overflow-x: hidden; padding-top: 92px; background: radial-gradient(circle at 90% 0%, #d8ebf8 0, transparent 23rem), var(--paper); color: var(--ink); font-family: "DM Sans", sans-serif; font-size: 16px; }
 button, input, select { font: inherit; }
 .site-header { align-items: center; display: flex; justify-content: space-between; margin: 0 auto; max-width: 1400px; min-height: 72px; padding: 16px clamp(20px, 4vw, 64px); }
 .brand { align-items: center; color: var(--ink); display: inline-flex; font-weight: 700; gap: 10px; text-decoration: none; }
