@@ -102,12 +102,14 @@ h1 { font-family: "Fraunces", serif; font-size: clamp(2.6rem, 5vw, 5rem); line-h
 .registration-dates { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; margin: 0; padding: 0; }
 .registration-dates li { background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .2); border-radius: 9px; font-size: .78rem; line-height: 1.35; padding: 7px 9px; }
 .registration-banner a { color: #fff; font-size: .78rem; font-weight: 700; }
-.skate-highlights-banner { align-items: center; background: linear-gradient(120deg, #073c69, #1464a0 60%, #4a91bf); border: 0; border-radius: 18px; box-shadow: var(--shadow); color: #fff; cursor: pointer; display: flex; gap: 12px; margin: 0 0 18px; padding: 13px 16px; text-align: left; width: 100%; }
-.skate-highlights-banner:hover { background: linear-gradient(120deg, #052f52, #0b497b 60%, #347dac); }
+.skate-highlights-banner { align-items: center; background: linear-gradient(120deg, #8d1824 0%, #bd2f3c 52%, #17613d 52%, #0c482c 100%); border: 2px solid #f2c95c; border-radius: 18px; box-shadow: 0 12px 30px rgba(91, 20, 25, .24); color: #fff; cursor: pointer; display: flex; gap: 12px; margin: 0 0 18px; overflow: hidden; padding: 13px 16px; position: relative; text-align: left; width: 100%; }
+.skate-highlights-banner::after { background: repeating-linear-gradient(135deg, transparent 0 11px, rgba(255,255,255,.09) 11px 14px); content: ""; inset: 0; pointer-events: none; position: absolute; }
+.skate-highlights-banner > * { position: relative; z-index: 1; }
+.skate-highlights-banner:hover { background: linear-gradient(120deg, #73111b 0%, #a32331 52%, #104d30 52%, #073a23 100%); }
 .skate-highlights-banner strong, .skate-highlights-banner small { display: block; }
 .skate-highlights-banner strong { font-size: .95rem; }
-.skate-highlights-banner small { color: #d9efff; font-size: .78rem; margin-top: 3px; }
-.skate-highlights-icon { align-items: center; background: rgba(255,255,255,.17); border-radius: 10px; display: inline-flex; font-size: 1.25rem; height: 38px; justify-content: center; width: 38px; }
+.skate-highlights-banner small { color: #fff5d9; font-size: .78rem; margin-top: 3px; }
+.skate-highlights-icon { align-items: center; background: #f2c95c; border-radius: 10px; color: #7e1720; display: inline-flex; font-size: 1.25rem; height: 38px; justify-content: center; width: 38px; }
 .skate-highlights-arrow { font-size: 1.7rem; line-height: 1; margin-left: auto; }
 .discovery-layout { display: grid; gap: 24px; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); }
 .map-wrap { align-self: start; min-width: 0; position: sticky; top: 16px; z-index: 0; }
