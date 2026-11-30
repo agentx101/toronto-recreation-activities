@@ -61,14 +61,15 @@ let radiusCircle = null;
 let selectedAddress = null;
 let addressSuggestionTimer = null;
 let renderedSessions = new Map();
+let facilityDetailSessions = new Map();
 let skateHighlights = [];
 let skateLendingEvents = [];
 const RENTAL_RINKS = [
-  { name: "Hangar Skate at YZD", address: "34 Hanover Rd, Toronto, ON", detail: "Free skating. $5 skate rentals and sharpening; free rentals for children 12 and under.", schedule: "Dec 19, 2026 to Feb 15, 2027", url: "https://www.yzd.ca/visit-yzd", registrationUrl: "https://www.eventbrite.ca/e/hangar-skate-tickets-2003784321847", registrationLabel: "Reserve a spot", featured: true },
-  { name: "Skate by the Lake at Harbourfront Centre", address: "235 Queens Quay W, Toronto, ON", detail: "Free public skating with on-site skate rentals. Saturday rentals are free while supplies last.", schedule: "Winter season", url: "https://harbourfrontcentre.com/program/skate/" },
-  { name: "The Bentway", address: "250 Fort York Blvd, Toronto, ON", detail: "Public skating with skate and helmet rentals. Billy Bishop free rental Thursdays run Jan 7 to Feb 25, 5 to 8 PM.", schedule: "Dec 12, 2026 to Feb 28, 2027", url: "https://thebentway.ca/event/winter-skating/" },
-  { name: "Evergreen Brick Works", address: "550 Bayview Ave, Toronto, ON", detail: "Outdoor public skating with on-site skate and helmet rentals.", schedule: "Winter season", url: "https://www.evergreen.ca/evergreen-brick-works/explore/recreation/skating/?form=YEA26" },
-  { name: "Nathan Phillips Square", address: "100 Queen St W, Toronto, ON", detail: "Free City drop-in skating with seasonal skate rentals available on site.", schedule: "Winter season", url: "https://www.toronto.ca/explore-enjoy/parks-recreation/program-activities/ice-snow-activities/public-leisure-skating/" },
+  { name: "Hangar Skate at YZD", address: "34 Hanover Rd, Toronto, ON", detail: "Free skating. $5 skate rentals and sharpening; free rentals for children 12 and under.", schedule: "Dec 19, 2026 to Feb 15, 2027", url: "https://www.yzd.ca/visit-yzd", registrationUrl: "https://www.eventbrite.ca/e/hangar-skate-tickets-2003784321847", registrationLabel: "Reserve a spot", featured: true, image: "./assets/rink-yzd.png", imageAlt: "Outdoor skating at Hangar Skate at YZD" },
+  { name: "Skate by the Lake at Harbourfront Centre", address: "235 Queens Quay W, Toronto, ON", detail: "Free public skating with on-site skate rentals. Saturday rentals are free while supplies last.", schedule: "Winter season", url: "https://harbourfrontcentre.com/program/skate/", image: "./assets/rink-harbourfront.png", imageAlt: "Skaters by Toronto's waterfront near Harbourfront Centre" },
+  { name: "The Bentway", address: "250 Fort York Blvd, Toronto, ON", detail: "Public skating with skate and helmet rentals. Billy Bishop free rental Thursdays run Jan 7 to Feb 25, 5 to 8 PM.", schedule: "Dec 12, 2026 to Feb 28, 2027", url: "https://thebentway.ca/event/winter-skating/", image: "./assets/rink-bentway.png", imageAlt: "Skaters on the Bentway trail beneath the Gardiner Expressway" },
+  { name: "Evergreen Brick Works", address: "550 Bayview Ave, Toronto, ON", detail: "Outdoor public skating with on-site skate and helmet rentals.", schedule: "Winter season", url: "https://www.evergreen.ca/evergreen-brick-works/explore/recreation/skating/?form=YEA26", image: "./assets/rink-evergreen.png", imageAlt: "Outdoor skate trail at Evergreen Brick Works" },
+  { name: "Nathan Phillips Square", address: "100 Queen St W, Toronto, ON", detail: "Free City drop-in skating with seasonal skate rentals available on site.", schedule: "Winter season", url: "https://www.toronto.ca/explore-enjoy/parks-recreation/program-activities/ice-snow-activities/public-leisure-skating/", image: "./assets/rink-nathan-phillips.png", imageAlt: "Skaters at Nathan Phillips Square in front of Toronto City Hall" },
 ];
 const selectedActivityCategories = new Set();
 const selectedActivityGroups = new Set();
@@ -659,19 +660,34 @@ function sessionDateLabel(program) {
 }
 
 function openSessionDetails(sessionId) {
-  const entry = renderedSessions.get(sessionId);
+  const entry = renderedSessions.get(sessionId) || facilityDetailSessions.get(sessionId);
   if (!entry) return;
   const { facility, program } = entry;
-  const siblings = [...renderedSessions.entries()]
-    .filter(([id, item]) => id !== sessionId && item.facility === facility)
-    .sort(([, a], [, b]) => programStartValue(a.program).localeCompare(programStartValue(b.program)));
+  const currentlyMatched = new Set([...renderedSessions.values()]
+    .filter((item) => item.facility === facility)
+    .map((item) => item.program));
+  const otherPrograms = (facility.programs || [])
+    .map((candidate, index) => ({ program: candidate, index }))
+    .filter(({ program: candidate }) => candidate !== program);
+  const isPriority = ({ program: candidate }) => currentlyMatched.has(candidate)
+    || candidate.activity === program.activity
+    || activityCategoryOf(candidate) === activityCategoryOf(program);
+  const priorityPrograms = otherPrograms.filter(isPriority);
+  const remainingPrograms = otherPrograms.filter((candidate) => !isPriority(candidate));
+  const renderProgramSection = (title, items) => items.length ? `<section class="other-sessions"><h3>${esc(title)}</h3>${items
+    .sort((a, b) => programStartValue(a.program).localeCompare(programStartValue(b.program)))
+    .map(({ program: candidate, index }) => {
+      const detailId = `facility-detail|${facility.id || facility.name}|${index}`;
+      facilityDetailSessions.set(detailId, { facility, program: candidate });
+      return `<button class="other-session-button" type="button" data-session-id="${esc(detailId)}"><strong>${esc(candidate.activity || "Activity")}</strong><span>${esc(sessionDateLabel(candidate))} | ${esc(candidate.time || "Time TBA")}</span></button>`;
+    }).join("")}</section>` : "";
   const registerAction = program.source === "registered" && program.registrationUrl
     ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">View and register</a>`
     : "";
   const rentalNote = /skate rentals/i.test(String(facility.amenities || ""))
     ? `<p class="details-meta"><strong>Skate rentals:</strong> Available at this location according to the City.</p>`
     : "";
-  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">${esc(activityCategoryOf(program))}</p><h2 id="sessionDetailsTitle">${esc(program.activity || "Activity")}</h2><p class="details-meta"><strong>${esc(facility.name)}</strong></p><p class="details-meta">${esc(facility.address)}</p><p class="details-meta">${esc(sessionDateLabel(program))} | ${esc(program.time || "Time TBA")}</p>${program.age ? `<p class="details-meta">Ages: ${esc(program.age)}</p>` : ""}${program.facilityArea ? `<p class="details-meta">${esc(program.facilityArea)}</p>` : ""}${rentalNote}<div class="detail-actions">${registerAction}<a class="navigate-button" target="_blank" rel="noopener" href="${esc(directionsUrl(facility))}">Navigate</a><a class="facility-link" target="_blank" rel="noopener" href="${esc(facility.website)}">Facility page &#8599;</a></div>${siblings.length ? `<section class="other-sessions"><h3>Other matching sessions here</h3>${siblings.map(([id, item]) => `<button class="other-session-button" type="button" data-session-id="${esc(id)}"><strong>${esc(item.program.activity)}</strong><span>${esc(sessionDateLabel(item.program))} | ${esc(item.program.time || "Time TBA")}</span></button>`).join("")}</section>` : ""}`;
+  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">${esc(activityCategoryOf(program))}</p><h2 id="sessionDetailsTitle">${esc(program.activity || "Activity")}</h2><p class="details-meta"><strong>${esc(facility.name)}</strong></p><p class="details-meta">${esc(facility.address)}</p><p class="details-meta">${esc(sessionDateLabel(program))} | ${esc(program.time || "Time TBA")}</p>${program.age ? `<p class="details-meta">Ages: ${esc(program.age)}</p>` : ""}${program.facilityArea ? `<p class="details-meta">${esc(program.facilityArea)}</p>` : ""}${rentalNote}<div class="detail-actions">${registerAction}<a class="navigate-button" target="_blank" rel="noopener" href="${esc(directionsUrl(facility))}">Navigate</a><a class="facility-link" target="_blank" rel="noopener" href="${esc(facility.website)}">Facility page &#8599;</a></div>${renderProgramSection("Selected and similar activities", priorityPrograms)}${renderProgramSection("All other activities here", remainingPrograms)}`;
   sessionDetailsModalEl.hidden = false;
   track("session_details_opened", { ...filterSnapshot(), activity: program.activity, facility: facility.name });
 }
@@ -692,7 +708,7 @@ function buildSkateHighlights() {
 }
 
 function openSkateHighlights() {
-  const rentalList = RENTAL_RINKS.map((rink, index) => `<button class="skate-highlight-item ${rink.featured ? "is-featured" : ""}" type="button" data-rental-rink-index="${index}"><strong>${esc(rink.name)}</strong><span>${esc(rink.schedule)}</span><small>${esc(rink.detail)}</small></button>`).join("");
+  const rentalList = RENTAL_RINKS.map((rink, index) => `<button class="skate-highlight-item rental-rink-item ${rink.featured ? "is-featured" : ""}" type="button" data-rental-rink-index="${index}"><img class="rental-rink-thumb" src="${esc(rink.image)}" alt="" /><span class="rental-rink-copy"><strong>${esc(rink.name)}</strong><span>${esc(rink.schedule)}</span><small>${esc(rink.detail)}</small></span></button>`).join("");
   const lendingList = skateHighlights.length
     ? skateHighlights.map((event, index) => `<button class="skate-highlight-item" type="button" data-skate-highlight-index="${index}"><strong>${esc(event.venue)}</strong><span>${esc(event.date)} | ${esc(event.time)}</span><small>${esc(event.address)}</small></button>`).join("")
     : "<p>Upcoming City lending dates are not published yet. Check the City page for updates.</p>";
@@ -708,7 +724,7 @@ function openRentalRink(index) {
   const primaryAction = rink.registrationUrl
     ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(rink.registrationUrl)}">${esc(rink.registrationLabel || "Register")}</a>`
     : `<a class="navigate-button" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(addressEl.value.trim())}&destination=${encodeURIComponent(rink.address)}">Navigate</a>`;
-  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">Public skating and rentals</p><h2 id="sessionDetailsTitle">${esc(rink.name)}</h2><p class="details-meta"><strong>${esc(rink.schedule)}</strong></p><p class="details-meta">${esc(rink.address)}</p><p class="details-meta">${esc(rink.detail)}</p><div class="detail-actions">${primaryAction}<a class="facility-link" target="_blank" rel="noopener" href="${esc(rink.url)}">Official details &#8599;</a></div>`;
+  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">Public skating and rentals</p><h2 id="sessionDetailsTitle">${esc(rink.name)}</h2><img class="rental-rink-hero" src="${esc(rink.image)}" alt="${esc(rink.imageAlt)}" /><p class="details-meta"><strong>${esc(rink.schedule)}</strong></p><p class="details-meta">${esc(rink.address)}</p><p class="details-meta">${esc(rink.detail)}</p><div class="detail-actions">${primaryAction}<a class="facility-link" target="_blank" rel="noopener" href="${esc(rink.url)}">Official details &#8599;</a></div>`;
   sessionDetailsModalEl.hidden = false;
   track("rental_rink_details_opened", { rink: rink.name });
 }
@@ -728,6 +744,7 @@ function openSkateHighlight(index) {
 function render(facilities) {
   markersLayer.clearLayers();
   renderedSessions = new Map();
+  facilityDetailSessions = new Map();
   if (!facilities.length) {
     resultsEl.innerHTML = registeredSeasonMode
       ? `<div class="results-empty"><p class="eyebrow">${esc(NEXT_REGISTERED_SEASON.name)}</p><h2>Next-season activities are not published yet.</h2><p>The City has announced registration dates, but its ${esc(NEXT_REGISTERED_SEASON.name.toLowerCase())} activity listings will be available to browse from ${esc(NEXT_REGISTERED_SEASON.browseFrom)}. Current-season programs are hidden while next-season registration is announced.</p></div>`
