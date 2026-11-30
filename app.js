@@ -83,10 +83,10 @@ const NEXT_REGISTERED_SEASON = {
   browseFrom: "2026-11-17",
   registrationUrl: "https://www.toronto.ca/explore-enjoy/parks-recreation/program-activities/register-for-recreation-activities/",
   dates: [
-    "Free Centres: Tue, Dec 1 at 7 a.m.",
-    "Older Adult programs: Mon, Dec 7 at 10 a.m.",
-    "Toronto, East York and Etobicoke: Tue, Dec 8 at 7 a.m.",
-    "North York and Scarborough: Wed, Dec 9 at 7 a.m.",
+    { date: "2026-12-01", label: "Free Centres", display: "Tue, Dec 1 at 7 a.m." },
+    { date: "2026-12-07", label: "Older Adult programs", display: "Mon, Dec 7 at 10 a.m." },
+    { date: "2026-12-08", label: "Toronto, East York and Etobicoke", display: "Tue, Dec 8 at 7 a.m." },
+    { date: "2026-12-09", label: "North York and Scarborough", display: "Wed, Dec 9 at 7 a.m." },
   ],
 };
 const PORTAL_INTAKE_URL = "https://qqxbnadczaocvvryzsfi.supabase.co/functions/v1/portal-intake";
@@ -96,6 +96,7 @@ const CONTACT_PROMPT_KEY = "toronto-activity-contact-prompt";
 const FILTERS_KEY = "toronto-activity-filters";
 const ANALYTICS_QUEUE_KEY = "toronto-activity-analytics";
 let registeredSeasonMode = false;
+let selectedRegistrationDate = null;
 
 const ACTIVITY_CATEGORIES = [
   { name: "Swimming", icon: "&#8767;" },
@@ -152,7 +153,7 @@ async function restoreContactAddress() {
   }
 }
 function filterSnapshot() {
-  return { scope: effectiveScope(), kidOnly: kidOnlyEl.checked, categories: [...selectedActivityCategories], groups: [...selectedActivityGroups], subsets: [...selectedActivitySubsets] };
+  return { scope: effectiveScope(), kidOnly: kidOnlyEl.checked, categories: [...selectedActivityCategories], groups: [...selectedActivityGroups], subsets: [...selectedActivitySubsets], registrationDate: selectedRegistrationDate };
 }
 function saveFilters() { localStorage.setItem(FILTERS_KEY, JSON.stringify(filterSnapshot())); }
 function restoreFilters() {
@@ -164,6 +165,9 @@ function restoreFilters() {
     (saved.categories || []).forEach((item) => selectedActivityCategories.add(item));
     (saved.groups || []).forEach((item) => selectedActivityGroups.add(item));
     (saved.subsets || []).forEach((item) => selectedActivitySubsets.add(item));
+    if (NEXT_REGISTERED_SEASON.dates.some((item) => item.date === saved.registrationDate)) {
+      selectedRegistrationDate = saved.registrationDate;
+    }
   } catch { localStorage.removeItem(FILTERS_KEY); }
 }
 async function flushAnalytics() {
@@ -207,7 +211,24 @@ function updateRegistrationBanner() {
   const availabilityNote = nextSeasonReady
     ? "Showing next-season activities."
     : `Showing current-season activities until ${NEXT_REGISTERED_SEASON.name.toLowerCase()} listings are published.`;
-  registrationBannerEl.innerHTML = `<p>Next season registration</p><h2>${NEXT_REGISTERED_SEASON.name} activities</h2><ul class="registration-dates">${NEXT_REGISTERED_SEASON.dates.map((date) => `<li>${esc(date)}</li>`).join("")}</ul><p>${esc(availabilityNote)} <a href="${NEXT_REGISTERED_SEASON.registrationUrl}" target="_blank" rel="noopener">View City registration details</a></p>`;
+  registrationBannerEl.innerHTML = `<p>Next season registration</p><h2>${NEXT_REGISTERED_SEASON.name} activities</h2><p class="registration-filter-copy">Choose a registration window to filter programs by their City registration start date.</p><div class="registration-dates">${NEXT_REGISTERED_SEASON.dates.map((item) => `<button class="registration-date-card" type="button" data-registration-date="${item.date}" aria-pressed="${String(selectedRegistrationDate === item.date)}"><strong>${esc(item.label)}</strong><span>${esc(item.display)}</span></button>`).join("")}</div>${selectedRegistrationDate ? `<button class="registration-filter-clear" type="button" data-registration-date="">Show all registration dates</button>` : ""}<p>${esc(availabilityNote)} <a href="${NEXT_REGISTERED_SEASON.registrationUrl}" target="_blank" rel="noopener">View City registration details</a></p>`;
+}
+
+function selectRegistrationDate(date) {
+  selectedRegistrationDate = selectedRegistrationDate === date ? null : date || null;
+  document.querySelector('input[name="programScope"][value="registered"]').checked = true;
+  refreshDropdowns();
+  updateRegistrationBanner();
+  updateRegisteredFilterControls();
+  updateTimeAvailability();
+  saveFilters();
+  const selectedWindow = NEXT_REGISTERED_SEASON.dates.find((item) => item.date === selectedRegistrationDate);
+  track("registration_date_filter_changed", { ...filterSnapshot(), registrationWindow: selectedWindow?.label || "all" });
+  if (addressEl.value.trim() && data) {
+    void runSearch();
+  } else {
+    setStatus(selectedWindow ? `${selectedWindow.label} registration filter selected. Enter an address to search.` : "Showing all registration dates. Enter an address to search.");
+  }
 }
 
 function updateRegisteredFilterControls() {
@@ -618,6 +639,9 @@ function filterPrograms(programs, opts) {
     if (opts.nextRegisteredSeason && p.source === "registered" && (!p.startDate || p.startDate < NEXT_REGISTERED_SEASON.startsOn)) {
       return false;
     }
+    if (opts.registrationDate && p.source === "registered" && !String(p.registrationInfo || "").includes(opts.registrationDate)) {
+      return false;
+    }
     if (opts.weekdays.size && p.source === "registered") {
       const programDays = String(p.days || "").match(/Mon|Tue|Wed|Thu|Fri|Sat|Sun/g) || [];
       if (!programDays.some((day) => opts.weekdays.has(day))) return false;
@@ -853,6 +877,7 @@ async function runSearch() {
     startMin: timeSelectMinutes(startHourEl, startMinuteEl, startPeriodEl),
     endMin: timeSelectMinutes(endHourEl, endMinuteEl, endPeriodEl),
     nextRegisteredSeason: registeredSeasonMode,
+    registrationDate: selectedRegistrationDate,
     weekdays: new Set([...weekdayEls].filter((day) => day.checked).map((day) => day.value)),
     kidOnly: kidOnlyEl.checked,
   };
@@ -958,6 +983,10 @@ programScopeEls.forEach((scope) => scope.addEventListener("change", () => {
   saveFilters();
   track("scope_changed", filterSnapshot());
 }));
+registrationBannerEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-registration-date]");
+  if (button) selectRegistrationDate(button.dataset.registrationDate || null);
+});
 activityPickerBtn.addEventListener("click", () => {
   if (activityPickerModalEl.hidden) openActivityPicker();
   else closeActivityPicker();
