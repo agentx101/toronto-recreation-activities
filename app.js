@@ -1,6 +1,7 @@
 const statusEl = document.getElementById("status");
 const resultsEl = document.getElementById("results");
 const registrationBannerEl = document.getElementById("registrationBanner");
+const favoritesPanelEl = document.getElementById("favoritesPanel");
 const controlsEl = document.getElementById("controls");
 const addressEl = document.getElementById("address");
 const radiusEl = document.getElementById("radiusKm");
@@ -33,6 +34,8 @@ const endMinuteEl = document.getElementById("endMinute");
 const endPeriodEl = document.getElementById("endPeriod");
 const addressSuggestionsEl = document.getElementById("addressSuggestions");
 const kidOnlyEl = document.getElementById("kidOnly");
+const kidAgeFieldEl = document.getElementById("kidAgeField");
+const kidAgeEl = document.getElementById("kidAge");
 const searchBtn = document.getElementById("searchBtn");
 const toggleFiltersBtn = document.getElementById("toggleFiltersBtn");
 const contactModalEl = document.getElementById("contactModal");
@@ -95,8 +98,10 @@ const SAVED_ADDRESS_KEY = "toronto-activity-default-address";
 const CONTACT_PROMPT_KEY = "toronto-activity-contact-prompt";
 const FILTERS_KEY = "toronto-activity-filters";
 const ANALYTICS_QUEUE_KEY = "toronto-activity-analytics";
+const FAVORITES_KEY = "toronto-activity-favorites";
 let registeredSeasonMode = false;
 let selectedRegistrationDate = null;
+let favorites = loadFavorites();
 
 const ACTIVITY_CATEGORIES = [
   { name: "Swimming", icon: "&#8767;" },
@@ -153,7 +158,7 @@ async function restoreContactAddress() {
   }
 }
 function filterSnapshot() {
-  return { scope: effectiveScope(), kidOnly: kidOnlyEl.checked, categories: [...selectedActivityCategories], groups: [...selectedActivityGroups], subsets: [...selectedActivitySubsets], registrationDate: selectedRegistrationDate };
+  return { scope: effectiveScope(), kidOnly: kidOnlyEl.checked, kidAge: kidOnlyEl.checked ? kidAgeEl.value : "", categories: [...selectedActivityCategories], groups: [...selectedActivityGroups], subsets: [...selectedActivitySubsets], registrationDate: selectedRegistrationDate };
 }
 function saveFilters() { localStorage.setItem(FILTERS_KEY, JSON.stringify(filterSnapshot())); }
 function contactPromptState() {
@@ -180,6 +185,7 @@ function restoreFilters() {
     if (!saved) return;
     document.querySelector(`input[name="programScope"][value="${saved.scope === "registered" ? "registered" : "dropin"}"]`).checked = true;
     kidOnlyEl.checked = Boolean(saved.kidOnly);
+    if ([...kidAgeEl.options].some((option) => option.value === saved.kidAge)) kidAgeEl.value = saved.kidAge;
     (saved.categories || []).forEach((item) => selectedActivityCategories.add(item));
     (saved.groups || []).forEach((item) => selectedActivityGroups.add(item));
     (saved.subsets || []).forEach((item) => selectedActivitySubsets.add(item));
@@ -559,16 +565,39 @@ function closeActivityPicker() {
 }
 
 function isKidFriendlyProgram(p) {
+  const range = programAgeRange(p);
+  if (range) return range.min <= 17;
   const age = String(p.age || "").toLowerCase();
   const activity = String(p.activity || "").toLowerCase();
   if (/all\s*ages|family|caregiver|preschool|toddler|early years|child|children/.test(age) ||
       /family|caregiver|preschool|toddler|early years|child|children/.test(activity)) {
     return true;
   }
-  const ages = age.match(/\d+/g)?.map(Number) ?? [];
-  if (!ages.length) return false;
-  if (age.includes("and over")) return ages[0] < 13;
-  return ages[0] < 13;
+  return false;
+}
+
+function programAgeRange(p) {
+  const age = String(p.age || "").toLowerCase();
+  const values = age.match(/\d+/g)?.map(Number) ?? [];
+  if (values.length) {
+    const min = values[0];
+    const max = age.includes("and over") ? 99 : (values[1] ?? min);
+    return { min, max: Math.max(min, max) };
+  }
+  if (/all\s*ages|family|caregiver|preschool|toddler|early years|child|children/.test(age)) return { min: 0, max: 17 };
+  return null;
+}
+
+function matchesKidAge(p, selectedAge) {
+  if (!selectedAge) return true;
+  const range = programAgeRange(p);
+  if (!range) return false;
+  const [min, max] = selectedAge.split("-").map(Number);
+  return range.min <= max && range.max >= min;
+}
+
+function updateKidAgeVisibility() {
+  kidAgeFieldEl.hidden = !kidOnlyEl.checked;
 }
 
 function nextTorontoDate(dateString) {
@@ -682,6 +711,7 @@ function filterPrograms(programs, opts) {
       } else return false;
     }
     if (opts.kidOnly && !isKidFriendlyProgram(p)) return false;
+    if (opts.kidOnly && !matchesKidAge(p, opts.kidAge)) return false;
     if (opts.startMin !== null || opts.endMin !== null) {
       const r = parseProgramRange(p.time);
       if (!r) return false;
@@ -699,6 +729,101 @@ function sessionIdFor(facility, program, index) {
 
 function sessionDateLabel(program) {
   return program.date || program.dateLabel || "Scheduled dates";
+}
+
+function loadFavorites() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+function favoriteKey(facility, program) {
+  return [facility.id || facility.name, program.courseId || program.barcode || program.activity, program.date || program.startDate, program.time].join("|");
+}
+
+function favoriteRecord(facility, program) {
+  return {
+    key: favoriteKey(facility, program),
+    activity: program.activity || "Activity",
+    facilityName: facility.name || "City facility",
+    dateLabel: sessionDateLabel(program),
+    time: program.time || "Time TBA",
+    days: program.days || "",
+    age: program.age || "",
+    registrationInfo: program.registrationInfo || "",
+    registrationUrl: program.registrationUrl || "",
+  };
+}
+
+function isFavorite(facility, program) {
+  const key = favoriteKey(facility, program);
+  return favorites.some((favorite) => favorite.key === key);
+}
+
+function saveFavorites() {
+  localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+}
+
+function formatProgramDays(days) {
+  const names = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
+  return String(days || "").split(",").map((day) => names[day.trim()] || day.trim()).filter(Boolean).join(", ");
+}
+
+function frequencyLabel(program) {
+  const count = String(program.days || "").split(",").map((day) => day.trim()).filter(Boolean).length;
+  return count ? `${count} day${count === 1 ? "" : "s"} per week` : "See the City listing";
+}
+
+function courseStatusLabel(status) {
+  return status === "A" ? "Available" : String(status || "");
+}
+
+function registeredProgramFacts(program) {
+  const facts = [
+    ["Date range", sessionDateLabel(program)],
+    ["Days of week", formatProgramDays(program.days)],
+    ["Frequency", frequencyLabel(program)],
+    ["Time", program.time],
+    ["Ages", program.age],
+    ["Registration opens", program.registrationInfo],
+    ["Course ID", program.courseId],
+    ["Course code", program.barcode],
+    ["City availability", courseStatusLabel(program.courseStatus)],
+    ["Waitlist", program.waitlist],
+  ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "");
+  return facts.length ? `<dl class="program-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>` : "";
+}
+
+function renderFavorites() {
+  if (!favorites.length) {
+    favoritesPanelEl.hidden = true;
+    favoritesPanelEl.innerHTML = "";
+    return;
+  }
+  favoritesPanelEl.hidden = false;
+  favoritesPanelEl.innerHTML = `<div class="favorites-heading"><div><p class="eyebrow">Your shortlist</p><h2>Saved sessions (${favorites.length})</h2><p>Compare your favourites, then register with Toronto FUN when you are ready.</p></div></div><div class="favorites-list">${favorites.map((favorite) => `<article class="favorite-card"><button class="favorite-button is-saved" type="button" data-favorite-key="${esc(favorite.key)}" aria-pressed="true" aria-label="Remove ${esc(favorite.activity)} from favourites">&#9733;<span>Saved</span></button><h3>${esc(favorite.activity)}</h3><p class="favorite-facility">${esc(favorite.facilityName)}</p><p>${esc(favorite.dateLabel)}${favorite.days ? ` &middot; ${esc(formatProgramDays(favorite.days))}` : ""}</p><p>${esc(favorite.time)}${favorite.age ? ` &middot; Ages ${esc(favorite.age)}` : ""}</p>${favorite.registrationInfo ? `<p class="favorite-registration">${esc(favorite.registrationInfo)}</p>` : ""}${favorite.registrationUrl ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(favorite.registrationUrl)}">Register on Toronto FUN</a>` : ""}</article>`).join("")}</div>`;
+}
+
+function toggleFavorite(facility, program) {
+  const key = favoriteKey(facility, program);
+  if (favorites.some((favorite) => favorite.key === key)) {
+    favorites = favorites.filter((favorite) => favorite.key !== key);
+  } else {
+    favorites = [...favorites, favoriteRecord(facility, program)];
+  }
+  saveFavorites();
+  renderFavorites();
+}
+
+function updateFavoriteButton(button, facility, program) {
+  const saved = isFavorite(facility, program);
+  button.classList.toggle("is-saved", saved);
+  button.setAttribute("aria-pressed", String(saved));
+  button.setAttribute("aria-label", `${saved ? "Remove" : "Add"} ${program.activity || "activity"} ${saved ? "from" : "to"} favourites`);
+  button.innerHTML = `${saved ? "&#9733;" : "&#9734;"}<span>${saved ? "Saved" : "Save"}</span>`;
 }
 
 function openSessionDetails(sessionId) {
@@ -724,12 +849,16 @@ function openSessionDetails(sessionId) {
       return `<button class="other-session-button" type="button" data-session-id="${esc(detailId)}"><strong>${esc(candidate.activity || "Activity")}</strong><span>${esc(sessionDateLabel(candidate))} | ${esc(candidate.time || "Time TBA")}</span></button>`;
     }).join("")}</section>` : "";
   const registerAction = program.source === "registered" && program.registrationUrl
-    ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">View and register</a>`
+    ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">Register on Toronto FUN</a>`
+    : "";
+  const saved = isFavorite(facility, program);
+  const favoriteAction = program.source === "registered"
+    ? `<button class="favorite-button ${saved ? "is-saved" : ""}" type="button" data-favorite-session-id="${esc(sessionId)}" aria-pressed="${String(saved)}" aria-label="${saved ? "Remove" : "Add"} ${esc(program.activity || "activity")} ${saved ? "from" : "to"} favourites">${saved ? "&#9733;" : "&#9734;"}<span>${saved ? "Saved" : "Save"}</span></button>`
     : "";
   const rentalNote = /skate rentals/i.test(String(facility.amenities || ""))
     ? `<p class="details-meta"><strong>Skate rentals:</strong> Available at this location according to the City.</p>`
     : "";
-  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">${esc(activityCategoryOf(program))}</p><h2 id="sessionDetailsTitle">${esc(program.activity || "Activity")}</h2><p class="details-meta"><strong>${esc(facility.name)}</strong></p><p class="details-meta">${esc(facility.address)}</p><p class="details-meta">${esc(sessionDateLabel(program))} | ${esc(program.time || "Time TBA")}</p>${program.age ? `<p class="details-meta">Ages: ${esc(program.age)}</p>` : ""}${program.facilityArea ? `<p class="details-meta">${esc(program.facilityArea)}</p>` : ""}${rentalNote}<div class="detail-actions">${registerAction}<a class="navigate-button" target="_blank" rel="noopener" href="${esc(directionsUrl(facility))}">Navigate</a><a class="facility-link" target="_blank" rel="noopener" href="${esc(facility.website)}">Facility page &#8599;</a></div>${renderProgramSection("Selected and similar activities", priorityPrograms)}${renderProgramSection("All other activities here", remainingPrograms)}`;
+  sessionDetailsContentEl.innerHTML = `<p class="eyebrow">${esc(activityCategoryOf(program))}</p><h2 id="sessionDetailsTitle">${esc(program.activity || "Activity")}</h2><p class="details-meta"><strong>${esc(facility.name)}</strong></p><p class="details-meta">${esc(facility.address)}</p>${program.source === "registered" ? registeredProgramFacts(program) : `<p class="details-meta">${esc(sessionDateLabel(program))} | ${esc(program.time || "Time TBA")}</p>${program.age ? `<p class="details-meta">Ages: ${esc(program.age)}</p>` : ""}`}${program.facilityArea ? `<p class="details-meta">${esc(program.facilityArea)}</p>` : ""}${rentalNote}<div class="detail-actions">${favoriteAction}${registerAction}<a class="navigate-button" target="_blank" rel="noopener" href="${esc(directionsUrl(facility))}">Navigate</a><a class="facility-link" target="_blank" rel="noopener" href="${esc(facility.website)}">Facility page &#8599;</a></div>${renderProgramSection("Selected and similar activities", priorityPrograms)}${renderProgramSection("All other activities here", remainingPrograms)}`;
   sessionDetailsModalEl.hidden = false;
   track("session_details_opened", { ...filterSnapshot(), activity: program.activity, facility: facility.name });
 }
@@ -830,15 +959,20 @@ function render(facilities) {
           renderedSessions.set(sessionId, { facility, program });
           const date = program.date || program.dateLabel || "Scheduled dates";
           const location = `${facility.name} (${facility.distanceKm.toFixed(1)} km)`;
+          const ageDetails = `<small class="program-details">Ages: ${esc(program.age || "All ages")}</small>`;
           const registeredDetails = program.source === "registered"
-            ? `<small class="program-details">${esc(program.age ? `Ages ${program.age}` : "Age details on City site")}${program.days ? ` | ${esc(program.days)}` : ""}${program.registrationInfo ? ` | ${esc(program.registrationInfo)}` : ""}</small>`
+            ? `<small class="program-details">${program.days ? `${esc(program.days)}` : "Schedule on City site"}${program.registrationInfo ? ` | ${esc(program.registrationInfo)}` : ""}</small>`
             : "";
           const registerAction = program.source === "registered" && program.registrationUrl
-            ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">View and register</a>`
+            ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">Register on Toronto FUN</a>`
+            : "";
+          const saved = isFavorite(facility, program);
+          const favoriteAction = program.source === "registered"
+            ? `<button class="favorite-button ${saved ? "is-saved" : ""}" type="button" data-favorite-session-id="${esc(sessionId)}" aria-pressed="${String(saved)}" aria-label="${saved ? "Remove" : "Add"} ${esc(program.activity || "activity")} ${saved ? "from" : "to"} favourites">${saved ? "&#9733;" : "&#9734;"}<span>${saved ? "Saved" : "Save"}</span></button>`
             : "";
           return `<article class="session-row" role="button" tabindex="0" data-session-id="${esc(sessionId)}"><span class="session-time">${esc(program.time || "Time TBA")}</span><span class="session-place"><strong>${esc(
             location
-          )}</strong><small>${esc(facility.address)} | ${esc(date)}</small>${registeredDetails}</span><span class="session-actions">${registerAction}<a class="facility-link" target="_blank" rel="noopener" href="${esc(
+          )}</strong><small>${esc(facility.address)} | ${esc(date)}</small>${ageDetails}${registeredDetails}</span><span class="session-actions">${favoriteAction}${registerAction}<a class="facility-link" target="_blank" rel="noopener" href="${esc(
             facility.website
           )}" aria-label="Open facility page" title="Facility page">&#8599;</a><a class="navigate-button" target="_blank" rel="noopener" href="${esc(directionsUrl(facility))}">Navigate</a></span></article>`;
         })
@@ -898,6 +1032,7 @@ async function runSearch() {
     registrationDate: selectedRegistrationDate,
     weekdays: new Set([...weekdayEls].filter((day) => day.checked).map((day) => day.value)),
     kidOnly: kidOnlyEl.checked,
+    kidAge: kidOnlyEl.checked ? kidAgeEl.value : "",
   };
   if (opts.startMin !== null && opts.endMin !== null && opts.endMin <= opts.startMin) {
     return setStatus("End time must be after start time.");
@@ -1001,6 +1136,15 @@ programScopeEls.forEach((scope) => scope.addEventListener("change", () => {
   saveFilters();
   track("scope_changed", filterSnapshot());
 }));
+kidOnlyEl.addEventListener("change", () => {
+  updateKidAgeVisibility();
+  saveFilters();
+  track("kid_friendly_changed", filterSnapshot());
+});
+kidAgeEl.addEventListener("change", () => {
+  saveFilters();
+  track("kid_age_changed", filterSnapshot());
+});
 registrationBannerEl.addEventListener("click", (event) => {
   const button = event.target.closest("[data-registration-date]");
   if (button) selectRegistrationDate(button.dataset.registrationDate || null);
@@ -1059,13 +1203,22 @@ document.addEventListener("keydown", (event) => {
   skateHighlightsModalEl.hidden = true;
 });
 resultsEl.addEventListener("click", (event) => {
+  const favorite = event.target.closest("[data-favorite-session-id]");
+  if (favorite) {
+    const entry = renderedSessions.get(favorite.dataset.favoriteSessionId);
+    if (entry) {
+      toggleFavorite(entry.facility, entry.program);
+      updateFavoriteButton(favorite, entry.facility, entry.program);
+    }
+    return;
+  }
   if (event.target.closest("a")) return;
   const row = event.target.closest(".session-row");
   if (row) openSessionDetails(row.dataset.sessionId);
 });
 resultsEl.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" && event.key !== " ") return;
-  if (event.target.closest("a")) return;
+  if (event.target.closest("a, button")) return;
   const row = event.target.closest(".session-row");
   if (!row) return;
   event.preventDefault();
@@ -1073,8 +1226,24 @@ resultsEl.addEventListener("keydown", (event) => {
 });
 sessionDetailsCloseBtn.addEventListener("click", closeSessionDetails);
 sessionDetailsContentEl.addEventListener("click", (event) => {
+  const favorite = event.target.closest("[data-favorite-session-id]");
+  if (favorite) {
+    const entry = renderedSessions.get(favorite.dataset.favoriteSessionId) || facilityDetailSessions.get(favorite.dataset.favoriteSessionId);
+    if (entry) {
+      toggleFavorite(entry.facility, entry.program);
+      openSessionDetails(favorite.dataset.favoriteSessionId);
+    }
+    return;
+  }
   const button = event.target.closest("[data-session-id]");
   if (button) openSessionDetails(button.dataset.sessionId);
+});
+favoritesPanelEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-favorite-key]");
+  if (!button) return;
+  favorites = favorites.filter((favorite) => favorite.key !== button.dataset.favoriteKey);
+  saveFavorites();
+  renderFavorites();
 });
 skateHighlightsBtn.addEventListener("click", openSkateHighlights);
 skateHighlightsCloseBtn.addEventListener("click", () => { skateHighlightsModalEl.hidden = true; });
@@ -1118,6 +1287,8 @@ contactFormEl.addEventListener("submit", async (event) => {
 });
 document.querySelector('.site-footer a[href^="mailto:"]').addEventListener("click", () => track("contact_link_clicked"));
 restoreFilters();
+updateKidAgeVisibility();
+renderFavorites();
 if (!restoreSavedAddress()) void restoreContactAddress();
 initializeDateAndTimeControls();
 requestAnimationFrame(() => map.invalidateSize());
