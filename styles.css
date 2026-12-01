@@ -117,10 +117,13 @@ h1 { font-family: "Fraunces", serif; font-size: clamp(2.6rem, 5vw, 5rem); line-h
 .favorites-heading p:last-child { color: var(--muted); font-size: .88rem; line-height: 1.4; margin: 0; }
 .favorites-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); margin-top: 14px; }
 .favorite-card { background: #fff; border: 1px solid #e8dcb7; border-radius: 13px; min-width: 0; padding: 13px; position: relative; }
-.favorite-card h3 { font-size: 1rem; line-height: 1.2; margin: 0 72px 5px 0; }
-.favorite-card p { color: var(--muted); font-size: .79rem; line-height: 1.4; margin: 3px 0; }
-.favorite-card .favorite-facility { color: var(--ink); font-weight: 700; }
-.favorite-card .favorite-registration { color: var(--coral-dark); font-weight: 700; margin-top: 8px; }
+.favorite-card-main { background: transparent; border: 0; color: var(--muted); cursor: pointer; display: block; font: inherit; padding: 0; text-align: left; width: 100%; }
+.favorite-card-main > span { display: block; font-size: .79rem; line-height: 1.4; margin: 3px 0; }
+.favorite-card-main .favorite-card-title { color: var(--ink); font-size: 1rem; font-weight: 800; line-height: 1.2; margin: 0 72px 5px 0; }
+.favorite-card-main .favorite-facility { color: var(--ink); font-weight: 700; }
+.favorite-card-main .favorite-registration { color: var(--coral-dark); font-weight: 700; margin-top: 8px; }
+.favorite-card-main:hover .favorite-card-title, .favorite-card-main:focus-visible .favorite-card-title { color: var(--coral-dark); text-decoration: underline; }
+.favorite-card-main:focus-visible { border-radius: 4px; outline: 3px solid rgba(31, 110, 170, .38); outline-offset: 3px; }
 .favorite-card .register-button { margin-top: 11px; }
 .favorite-button { align-items: center; background: #fff; border: 1px solid #d4c48d; border-radius: 8px; color: #765d12; cursor: pointer; display: inline-flex; font-size: .76rem; font-weight: 800; gap: 4px; justify-content: center; min-height: 30px; padding: 5px 8px; }
 .favorite-button:hover, .favorite-button:focus-visible, .favorite-button.is-saved { background: #fff3bd; border-color: #b98e0c; color: #604b0a; outline: 0; }

@@ -797,6 +797,20 @@ function registeredProgramFacts(program) {
   return facts.length ? `<dl class="program-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>` : "";
 }
 
+function openFavoriteDetails(key) {
+  const favorite = favorites.find((item) => item.key === key);
+  if (!favorite || !data) return;
+  for (const facility of data.facilities || []) {
+    const program = (facility.programs || []).find((candidate) => favoriteKey(facility, candidate) === key);
+    if (!program) continue;
+    const sessionId = `favorite-detail|${key}`;
+    facilityDetailSessions.set(sessionId, { facility, program });
+    openSessionDetails(sessionId);
+    return;
+  }
+  setStatus("This saved session is no longer in the latest City program data. You can still use its Register link.");
+}
+
 function renderFavorites() {
   if (!favorites.length) {
     favoritesPanelEl.hidden = true;
@@ -804,7 +818,7 @@ function renderFavorites() {
     return;
   }
   favoritesPanelEl.hidden = false;
-  favoritesPanelEl.innerHTML = `<div class="favorites-heading"><div><p class="eyebrow">Your shortlist</p><h2>Saved sessions (${favorites.length})</h2><p>Compare your favourites, then register with Toronto FUN when you are ready.</p></div></div><div class="favorites-list">${favorites.map((favorite) => `<article class="favorite-card"><button class="favorite-button is-saved" type="button" data-favorite-key="${esc(favorite.key)}" aria-pressed="true" aria-label="Remove ${esc(favorite.activity)} from favourites">&#9733;<span>Saved</span></button><h3>${esc(favorite.activity)}</h3><p class="favorite-facility">${esc(favorite.facilityName)}</p><p>${esc(favorite.dateLabel)}${favorite.days ? ` &middot; ${esc(formatProgramDays(favorite.days))}` : ""}</p><p>${esc(favorite.time)}${favorite.age ? ` &middot; Ages ${esc(favorite.age)}` : ""}</p>${favorite.registrationInfo ? `<p class="favorite-registration">${esc(favorite.registrationInfo)}</p>` : ""}${favorite.registrationUrl ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(favorite.registrationUrl)}">Register</a>` : ""}</article>`).join("")}</div>`;
+  favoritesPanelEl.innerHTML = `<div class="favorites-heading"><div><p class="eyebrow">Your shortlist</p><h2>Saved sessions (${favorites.length})</h2><p>Compare your favourites, then register with Toronto FUN when you are ready.</p></div></div><div class="favorites-list">${favorites.map((favorite) => `<article class="favorite-card"><button class="favorite-button is-saved" type="button" data-favorite-key="${esc(favorite.key)}" aria-pressed="true" aria-label="Remove ${esc(favorite.activity)} from favourites">&#9733;<span>Saved</span></button><button class="favorite-card-main" type="button" data-favorite-details-key="${esc(favorite.key)}" aria-label="View details for ${esc(favorite.activity)}"><span class="favorite-card-title">${esc(favorite.activity)}</span><span class="favorite-facility">${esc(favorite.facilityName)}</span><span>${esc(favorite.dateLabel)}${favorite.days ? ` &middot; ${esc(formatProgramDays(favorite.days))}` : ""}</span><span>${esc(favorite.time)}${favorite.age ? ` &middot; Ages ${esc(favorite.age)}` : ""}</span>${favorite.registrationInfo ? `<span class="favorite-registration">${esc(favorite.registrationInfo)}</span>` : ""}</button>${favorite.registrationUrl ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(favorite.registrationUrl)}">Register</a>` : ""}</article>`).join("")}</div>`;
 }
 
 function toggleFavorite(facility, program) {
@@ -1240,10 +1254,14 @@ sessionDetailsContentEl.addEventListener("click", (event) => {
 });
 favoritesPanelEl.addEventListener("click", (event) => {
   const button = event.target.closest("[data-favorite-key]");
-  if (!button) return;
-  favorites = favorites.filter((favorite) => favorite.key !== button.dataset.favoriteKey);
-  saveFavorites();
-  renderFavorites();
+  if (button) {
+    favorites = favorites.filter((favorite) => favorite.key !== button.dataset.favoriteKey);
+    saveFavorites();
+    renderFavorites();
+    return;
+  }
+  const details = event.target.closest("[data-favorite-details-key]");
+  if (details) openFavoriteDetails(details.dataset.favoriteDetailsKey);
 });
 skateHighlightsBtn.addEventListener("click", openSkateHighlights);
 skateHighlightsCloseBtn.addEventListener("click", () => { skateHighlightsModalEl.hidden = true; });
