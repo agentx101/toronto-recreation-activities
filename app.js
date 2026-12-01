@@ -804,7 +804,7 @@ function renderFavorites() {
     return;
   }
   favoritesPanelEl.hidden = false;
-  favoritesPanelEl.innerHTML = `<div class="favorites-heading"><div><p class="eyebrow">Your shortlist</p><h2>Saved sessions (${favorites.length})</h2><p>Compare your favourites, then register with Toronto FUN when you are ready.</p></div></div><div class="favorites-list">${favorites.map((favorite) => `<article class="favorite-card"><button class="favorite-button is-saved" type="button" data-favorite-key="${esc(favorite.key)}" aria-pressed="true" aria-label="Remove ${esc(favorite.activity)} from favourites">&#9733;<span>Saved</span></button><h3>${esc(favorite.activity)}</h3><p class="favorite-facility">${esc(favorite.facilityName)}</p><p>${esc(favorite.dateLabel)}${favorite.days ? ` &middot; ${esc(formatProgramDays(favorite.days))}` : ""}</p><p>${esc(favorite.time)}${favorite.age ? ` &middot; Ages ${esc(favorite.age)}` : ""}</p>${favorite.registrationInfo ? `<p class="favorite-registration">${esc(favorite.registrationInfo)}</p>` : ""}${favorite.registrationUrl ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(favorite.registrationUrl)}">Register on Toronto FUN</a>` : ""}</article>`).join("")}</div>`;
+  favoritesPanelEl.innerHTML = `<div class="favorites-heading"><div><p class="eyebrow">Your shortlist</p><h2>Saved sessions (${favorites.length})</h2><p>Compare your favourites, then register with Toronto FUN when you are ready.</p></div></div><div class="favorites-list">${favorites.map((favorite) => `<article class="favorite-card"><button class="favorite-button is-saved" type="button" data-favorite-key="${esc(favorite.key)}" aria-pressed="true" aria-label="Remove ${esc(favorite.activity)} from favourites">&#9733;<span>Saved</span></button><h3>${esc(favorite.activity)}</h3><p class="favorite-facility">${esc(favorite.facilityName)}</p><p>${esc(favorite.dateLabel)}${favorite.days ? ` &middot; ${esc(formatProgramDays(favorite.days))}` : ""}</p><p>${esc(favorite.time)}${favorite.age ? ` &middot; Ages ${esc(favorite.age)}` : ""}</p>${favorite.registrationInfo ? `<p class="favorite-registration">${esc(favorite.registrationInfo)}</p>` : ""}${favorite.registrationUrl ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(favorite.registrationUrl)}">Register</a>` : ""}</article>`).join("")}</div>`;
 }
 
 function toggleFavorite(facility, program) {
@@ -849,7 +849,7 @@ function openSessionDetails(sessionId) {
       return `<button class="other-session-button" type="button" data-session-id="${esc(detailId)}"><strong>${esc(candidate.activity || "Activity")}</strong><span>${esc(sessionDateLabel(candidate))} | ${esc(candidate.time || "Time TBA")}</span></button>`;
     }).join("")}</section>` : "";
   const registerAction = program.source === "registered" && program.registrationUrl
-    ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">Register on Toronto FUN</a>`
+    ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">Register</a>`
     : "";
   const saved = isFavorite(facility, program);
   const favoriteAction = program.source === "registered"
@@ -964,7 +964,7 @@ function render(facilities) {
             ? `<small class="program-details">${program.days ? `${esc(program.days)}` : "Schedule on City site"}${program.registrationInfo ? ` | ${esc(program.registrationInfo)}` : ""}</small>`
             : "";
           const registerAction = program.source === "registered" && program.registrationUrl
-            ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">Register on Toronto FUN</a>`
+            ? `<a class="register-button" target="_blank" rel="noopener" href="${esc(program.registrationUrl)}">Register</a>`
             : "";
           const saved = isFavorite(facility, program);
           const favoriteAction = program.source === "registered"
